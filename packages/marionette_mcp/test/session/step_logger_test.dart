@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:marionette_mcp/src/mcp/step_logging.dart';
+import 'package:marionette_mcp/src/session/report_steps.dart';
 import 'package:marionette_mcp/src/session/session.dart';
-import 'package:marionette_mcp/src/session/step_logger.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -154,6 +156,58 @@ void main() {
         expect(selector, isNot(contains('super secret value')));
       });
     });
+
+    group('native lane', () {
+      test('shows the native selector fields', () {
+        final selector = describeStepSelector('native_tap', {
+          'textContains': 'Allow',
+          'type': 'android.widget.Button',
+          'index': 1,
+        });
+
+        expect(
+          selector,
+          'type=android.widget.Button textContains=Allow index=1',
+        );
+      });
+
+      test('native_enter_text logs the label, never the typed text', () {
+        final selector = describeStepSelector('native_enter_text', {
+          'label': 'User name',
+          'text': 'Jan Kowalski',
+        });
+
+        expect(selector, 'label=User name input_len=12');
+      });
+
+      test('native_enter_text redacts a sensitive field, also in the CLI', () {
+        final selector = describeStepSelector('native-enter-text', {
+          'id': 'password',
+          'text': 'hunter2',
+        });
+
+        expect(selector, 'id=password input=[redacted]');
+      });
+
+      test('native_scroll shows the container it scrolled within', () {
+        final selector = describeStepSelector('native_scroll', {
+          'direction': 'up',
+          'text': 'Row 40',
+          'within': {'id': 'list', 'index': 0},
+        });
+
+        expect(selector, 'text=Row 40 direction=up within=id:list,index:0');
+      });
+
+      test('Flutter tools do not pick up the native fields', () {
+        final selector = describeStepSelector('swipe', {
+          'key': 'pager',
+          'direction': 'left',
+        });
+
+        expect(selector, 'key=pager');
+      });
+    });
   });
 
   group('formatStepLine', () {
@@ -206,6 +260,25 @@ void main() {
 
       final content = session.stepsFile.readAsStringSync();
       expect(content, contains('tap key=submit_button -> Successfully tapped'));
+    });
+
+    test('logs a native action with its confirmation', () {
+      final session = openSession();
+      final logger = StepLogger()..session = session;
+
+      logger.logStep(
+        'native_tap',
+        {'text': 'Allow'},
+        const CallToolResult(
+          content: [TextContent(text: 'Successfully tapped native element')],
+        ),
+      );
+
+      final content = session.stepsFile.readAsStringSync();
+      expect(
+        content,
+        contains('native_tap text=Allow -> Successfully tapped native element'),
+      );
     });
 
     test('prefixes an error outcome', () {
@@ -633,6 +706,44 @@ void main() {
   });
 
   group('withStepLogging', () {
+    for (final initiallyConnected in [true, false]) {
+      for (final fails in [true, false]) {
+        test(
+            'keeps invocation session when initiallyConnected=$initiallyConnected '
+            'and fails=$fails across reconnect', () async {
+          final tempDir = Directory.systemTemp.createTempSync('step_overlap_');
+          addTearDown(() => tempDir.deleteSync(recursive: true));
+          final original = Session.open(Directory(p.join(tempDir.path, 'old')));
+          final replacement =
+              Session.open(Directory(p.join(tempDir.path, 'replacement')));
+          final logger = StepLogger()
+            ..session = initiallyConnected ? original : null;
+          final release = Completer<void>();
+          final wrapped = withStepLogging(logger, 'hot_reload', (_, __) async {
+            await release.future;
+            if (fails) throw StateError('old call failed');
+            return const CallToolResult(
+                content: [TextContent(text: 'reloaded')]);
+          });
+          final pending = Future<CallToolResult>.sync(
+            () => wrapped(const {}, _fakeExtra()),
+          );
+          final expectation = fails
+              ? expectLater(pending, throwsStateError)
+              : expectLater(pending, completion(isA<CallToolResult>()));
+          logger.session = replacement;
+          release.complete();
+          await expectation;
+
+          String contents(Session session) => session.stepsFile.existsSync()
+              ? session.stepsFile.readAsStringSync()
+              : '';
+          expect(contents(original).contains('hot_reload'), initiallyConnected);
+          expect(contents(replacement), isNot(contains('hot_reload')));
+        });
+      }
+    }
+
     test('logs after the wrapped callback resolves', () async {
       final tempDir = Directory.systemTemp.createTempSync('with_step_logging_');
       addTearDown(() {
@@ -654,7 +765,8 @@ void main() {
       expect(session.stepsFile.readAsStringSync(), contains('hot_reload'));
     });
 
-    test('still logs a step when the wrapped callback throws, then '
+    test(
+        'still logs a step when the wrapped callback throws, then '
         'rethrows', () async {
       // Regression test: an unexpected, uncaught throw (not the usual
       // isError: true result) must still be recorded — otherwise a report's

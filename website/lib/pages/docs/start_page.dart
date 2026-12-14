@@ -33,7 +33,7 @@ const _toc = [
   ('how', 'How it fits together'),
   ('add', 'Add the package'),
   ('bridge', 'Give your agent the tools'),
-  ('skill', 'Add the Agent Skill'),
+  ('skill', 'Add the Agent Skills'),
   ('run', 'Run the app'),
   ('prompt', 'The first prompt'),
   ('example', 'Try the example app'),
@@ -56,7 +56,7 @@ class StartPage extends StatelessComponent {
       description:
           'Set up Marionette in a Flutter app and give your AI agent its '
           'tools: the package, the binding, the MCP server or CLI, the '
-          'Agent Skill and the first prompt.',
+          'Agent Skills and the first prompt.',
       lead:
           'Five minutes from a plain Flutter app to an agent that taps '
           'through it. This page covers apps built from Material widgets; '
@@ -124,10 +124,11 @@ class StartPage extends StatelessComponent {
               title: 'lib/main.dart',
             ),
             const Callout(
-              '`MarionetteBinding` must be the only binding in the process. '
-              'A test that calls `main()`, or a plugin such as Sentry that '
-              'installs its own binding first, breaks this rule. See '
-              '[Concepts](/docs/concepts/#binding) for the fix.',
+              'Flutter allows one binding per process. If another package '
+              'also provides binding behavior, combine both mixins in one '
+              'binding and initialize it before startup. A test or plugin '
+              'that already installed a different binding cannot be replaced; '
+              'see [Concepts](/docs/concepts/#binding) for the setup.',
               kind: .warning,
             ),
           ],
@@ -162,11 +163,16 @@ class StartPage extends StatelessComponent {
                 '`dart run marionette_mcp` as the server command.',
               ),
             ),
+            const Callout(
+              'For a Flutter 3.27 app that uses `flutter_test`, install the '
+              'server globally. The test SDK and current MCP server require '
+              'incompatible dependency versions in a shared app graph.',
+            ),
             const h3([.text('CLI')]),
             p(
               rich(
                 'Your agent runs `marionette` commands in its shell. Install '
-                'the CLI once; the Agent Skill below teaches the agent its '
+                'the CLI once; the Agent Skills below teach the agent its '
                 'commands.',
               ),
             ),
@@ -179,27 +185,27 @@ class StartPage extends StatelessComponent {
         ),
         DocSection(
           id: 'skill',
-          heading: 'Add the Agent Skill',
+          heading: 'Add the Agent Skills',
           children: [
             p([
               const code([.text('marionette_flutter')]),
-              const .text(' ships an '),
+              const .text(' ships three '),
               externalLink('https://agentskills.io', [
-                const .text('Agent Skill'),
+                const .text('Agent Skills'),
               ]),
               ...rich(
-                ': a `SKILL.md` that teaches an agent to prepare an app for '
-                'Marionette and drive it, with either bridge. This '
-                'documentation then does not have to be in its context. '
-                'Dart’s package skills tooling installs it into the folder '
-                'your agent reads.',
+                ': one prepares an app for Marionette, one drives it with '
+                'either bridge and writes the report, and one turns a '
+                'verified run into Patrol tests. This documentation then does '
+                'not have to be in its context. Dart’s package skills tooling '
+                'installs them into the folder your agent reads.',
               ),
             ]),
             const Terminal(transcript: _skillInstall, title: 'terminal'),
             p(
               rich(
                 'Without the Dart toolchain, `npx skills add '
-                'leancodepl/marionette_mcp` reads it straight from GitHub. '
+                'leancodepl/marionette_mcp` reads them straight from GitHub. '
                 'Run the install again after upgrading the package.',
               ),
             ),
@@ -263,6 +269,13 @@ class StartPage extends StatelessComponent {
                 'risk first run.',
               ),
             ]),
+            const Callout(
+              'Use the Flutter version pinned in '
+              '[`.fvmrc`]($repoUrl/blob/main/.fvmrc) for this checkout. The '
+              'example resolves the full repository workspace. Flutter 3.27 '
+              'apps using the binding with a separately installed server '
+              'remain supported.',
+            ),
             const Terminal(transcript: _exampleCommands, title: 'terminal'),
             const CodeBlock(
               source: _examplePrompt,
